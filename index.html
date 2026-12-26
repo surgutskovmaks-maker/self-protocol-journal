@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Self Protocol Journal</title>
+<meta name="theme-color" content="#000000">
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000000;--card:#111111;--line:#2a2a2a;--text:#f2f2f2;--muted:#999999;--accent:#ffffff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit;margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.6 "Golos Text",system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:32px 18px 48px}
+h1{font:700 clamp(28px,9vw,46px)/1.15 Unbounded,system-ui,sans-serif;margin-bottom:12px}
+h2{font:500 18px Unbounded,system-ui,sans-serif;margin-bottom:12px}
+p,small{color:var(--muted)}
+section{border-top:1px solid var(--line);padding:28px 0}
+header{padding-bottom:28px}
+input,textarea,button{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 13px}
+textarea,input[type=text],input[type=date]{width:100%}
+textarea{min-height:100px;resize:vertical}
+label{display:block;font-weight:600;margin:18px 0 6px}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1}
+button.on,button.main{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+.habit{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.habit input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--accent)}
+progress{width:100%;height:6px;accent-color:var(--accent);margin-top:18px}
+#list button{display:block;width:100%;text-align:left;margin-bottom:8px;overflow-wrap:anywhere}
+#view{position:fixed;inset:0;background:#000e;overflow:auto;padding:calc(20px + env(safe-area-inset-top,0px)) 18px calc(20px + env(safe-area-inset-bottom,0px));text-align:center;z-index:5}
+#view[hidden]{display:none}
+#view img{max-width:100%;border-radius:10px;margin:12px 0}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Self Protocol Journal</h1>
+<p>Место, где можно честно выписать всё: переживания, мысли и моменты жизни.</p>
+<progress id="bar" max="5" value="0" aria-label="Заполнение записи"></progress>
+<small id="count"></small>
+</header>
+
+<section>
+<h2>Запись за день</h2>
+<input type="date" id="date" aria-label="Дата записи">
+<label>Как ты сейчас?</label>
+<div class="row" id="moods"></div>
+<div id="fields"></div>
+</section>
+
+<section>
+<h2>Мой протокол</h2>
+<p>Впиши три своих действия и отмечай выполненные.</p><br>
+<div id="habits"></div>
+</section>
+
+<section>
+<div class="row"><button class="main" id="photo">Сохранить как фото</button><button id="clear">Очистить запись</button></div>
+<p><small>Записи сохраняются автоматически в этом браузере. Если очистить его данные, они пропадут, поэтому важное сохраняй как фото.</small></p>
+</section>
+
+<section>
+<h2>Прошлые записи</h2>
+<div id="list"></div>
+</section>
+</main>
+
+<div id="view" hidden>
+<p>Зажми картинку пальцем и выбери «Сохранить в Фото» или «Скачать изображение».</p>
+<img id="img" alt="Твоя запись">
+<div class="row"><button class="main" id="dl">Скачать</button><button id="close">Закрыть</button></div>
+<p id="msg" role="status"></p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY='sp-journal';
+const moods=['Тяжело','Тревожно','Ровно','Хорошо','Отлично'];
+const qs={event:['Что сегодня произошло?','Момент, который хочется запомнить'],feel:['Что я переживаю?','Пиши как есть, без фильтров'],lesson:['Что я понял о себе?','Вывод, мысль, наблюдение'],next:['Один шаг на завтра','Маленький и конкретный']};
+let data={days:{},habits:['','','']};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.days)data=s}catch(e){}
+
+const d=new Date(), today=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+$('date').value=today;$('date').max=today;
+let day=today;
+const get=()=>data.days[day]||{checks:[]};
+const nice=k=>new Date(k+'T12:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
+
+function store(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){$('count').textContent='Браузер не даёт сохранить запись. Сохрани её как фото.'}}
+function edit(k,v){const e=data.days[day]||(data.days[day]={checks:[]});e[k]=v;store();progress();history()}
+
+moods.forEach(m=>{const b=document.createElement('button');b.textContent=m;b.onclick=()=>{edit('mood',get().mood===m?'':m);paint()};$('moods').append(b)});
+for(const k in qs){const l=document.createElement('label'),t=document.createElement('textarea');l.textContent=qs[k][0];l.htmlFor=t.id=k;t.placeholder=qs[k][1];t.oninput=()=>edit(k,t.value);$('fields').append(l,t)}
+[0,1,2].forEach(i=>{const r=document.createElement('div');r.className='habit';const c=document.createElement('input'),t=document.createElement('input');c.type='checkbox';c.id='c'+i;c.ariaLabel='Выполнено';t.type='text';t.id='h'+i;t.placeholder=['Например: спорт 30 минут','Например: 10 страниц книги','Например: час без телефона'][i];t.value=data.habits[i];t.oninput=()=>{data.habits[i]=t.value;store()};c.onchange=()=>{const a=[...(get().checks||[])];a[i]=c.checked;edit('checks',a)};r.append(c,t);$('habits').append(r)});
+
+function progress(){const e=get(),n=[e.mood,...Object.keys(qs).map(k=>(e[k]||'').trim())].filter(Boolean).length;$('bar').value=n;$('count').textContent='Заполнено '+n+' из 5'}
+function paint(){const e=get();[...$('moods').children].forEach(b=>{const on=b.textContent===e.mood;b.className=on?'on':'';b.setAttribute('aria-pressed',on)});for(const k in qs)$(k).value=e[k]||'';[0,1,2].forEach(i=>$('c'+i).checked=!!(e.checks||[])[i]);progress()}
+function history(){const keys=Object.keys(data.days).sort().reverse();$('list').textContent=keys.length?'':'Пока пусто. Первая запись появится здесь.';keys.forEach(k=>{const e=data.days[k],b=document.createElement('button');b.textContent=nice(k)+(e.mood?', '+e.mood.toLowerCase():'')+': '+(e.event||e.feel||'').slice(0,60);b.onclick=()=>{day=$('date').value=k;paint();scrollTo(0,0)};$('list').append(b)})}
+$('date').onchange=()=>{day=$('date').value||today;paint()};
+
+let armed;
+$('clear').onclick=function(){if(!armed){this.textContent='Нажми ещё раз, чтобы удалить';armed=setTimeout(()=>{armed=0;this.textContent='Очистить запись'},3000);return}clearTimeout(armed);armed=0;this.textContent='Очистить запись';delete data.days[day];store();paint();history()};
+
+let canvas,blob;
+async function render(){
+ try{await Promise.all([document.fonts.load('700 60px Unbounded','Яa'),document.fonts.load('400 36px "Golos Text"','Я'),document.fonts.load('600 36px "Golos Text"','Я')])}catch(e){}
+ const e=get(),rows=[],W=1080,P=80,x=document.createElement('canvas').getContext('2d');
+ const add=(text,font,color,gap)=>{x.font=font;String(text).split('\n').forEach(par=>{let line='';par.split(' ').forEach(word=>{const test=line?line+' '+word:word;if(x.measureText(test).width<=W-P*2){line=test;return}if(line)rows.push([line,font,color,0]);line='';for(const ch of word){if(x.measureText(line+ch).width>W-P*2){rows.push([line,font,color,0]);line=''}line+=ch}});rows.push([line,font,color,0])});rows[rows.length-1][3]=gap};
+ const H='600 34px "Golos Text",sans-serif',B='400 36px "Golos Text",sans-serif';
+ add('Self Protocol Journal','700 52px Unbounded,sans-serif','#f2f2f2',16);
+ add(nice(day)+(e.mood?', настроение: '+e.mood.toLowerCase():''),B,'#999999',40);
+ for(const k in qs)if((e[k]||'').trim()){add(qs[k][0],H,'#ffffff',4);add(e[k].trim(),B,'#cccccc',36)}
+ const hs=data.habits.map((h,i)=>h.trim()&&(((e.checks||[])[i]?'✓  ':'○  ')+h)).filter(Boolean);
+ if(hs.length){add('Мой протокол',H,'#ffffff',4);hs.forEach(h=>add(h,B,'#cccccc',4))}
+ const h=Math.max(1350,rows.reduce((s,r)=>s+54+r[3],P*2+60));
+ canvas=document.createElement('canvas');canvas.width=W;canvas.height=h;
+ const c=canvas.getContext('2d');c.fillStyle='#000000';c.fillRect(0,0,W,h);c.fillStyle='#ffffff';c.fillRect(0,0,W,12);c.textBaseline='top';
+ let y=P;rows.forEach(r=>{c.font=r[1];c.fillStyle=r[2];c.fillText(r[0],P,y);y+=54+r[3]});
+}
+$('photo').onclick=async()=>{await render();$('img').src=canvas.toDataURL('image/png');$('msg').textContent='';canvas.toBlob(b=>blob=b);$('view').hidden=false};
+$('close').onclick=()=>$('view').hidden=true;
+$('dl').onclick=async()=>{
+ if(!blob)return;
+ const name='journal-'+day+'.png';
+ try{
+  if(window.claude&&window.claude.use){const dl=await window.claude.use('downloads');if(dl){await dl.save({filename:name,data:blob});return}$('msg').textContent='Зажми картинку, чтобы сохранить её.';return}
+  const file=new File([blob],name,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
+ }catch(e){$('msg').textContent='Не получилось скачать. Зажми картинку, чтобы сохранить её.'}
+};
+paint();history();
+</script>
+</body>
+</html>
